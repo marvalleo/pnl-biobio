@@ -1,5 +1,5 @@
 -- Actas de asambleas: tabla y almacenamiento privado para militantes activos.
--- Estado: PENDIENTE de aplicar a producción (pnl-BD).
+-- Estado: APLICADA a producción (pnl-BD) el 2026-12-30.
 --
 -- Lectura (fila y archivo): militantes con membership_status = 'activo', solo actas publicadas.
 -- Lectura total y escritura: solo super_admin.
