@@ -149,7 +149,7 @@ class PnlNavbar extends HTMLElement {
                 #forja-desktop-links { display: none !important; }
                 #forja-hamburger-btn { display: flex !important; }
                 @media (min-width: 1024px) {
-                    #forja-desktop-links { display: flex !important; gap: 24px !important; margin-right: 24px; }
+                    #forja-desktop-links { display: flex !important; gap: 18px !important; }
                     #forja-hamburger-btn { display: none !important; }
                     #forja-mobile-menu { display: none !important; }
                 }
