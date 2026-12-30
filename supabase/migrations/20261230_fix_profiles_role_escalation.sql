@@ -1,5 +1,5 @@
 -- Cierra una escalada de privilegios en public.profiles.
--- Estado: PENDIENTE de aplicar a producción (pnl-BD).
+-- Estado: APLICADA a producción (pnl-BD) el 2026-12-30.
 --
 -- Problema: "Modificación propia o admin" permite a cada usuario actualizar su propia fila
 -- sin WITH CHECK, y `authenticated` tiene UPDATE sobre la columna `role`. Como las políticas
