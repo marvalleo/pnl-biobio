@@ -1047,6 +1047,10 @@ h1, h2, h3 {
   height: 2.5rem;
 }
 
+.h-11{
+  height: 2.75rem;
+}
+
 .h-12{
   height: 3rem;
 }
@@ -1073,6 +1077,10 @@ h1, h2, h3 {
 
 .h-24{
   height: 6rem;
+}
+
+.h-28{
+  height: 7rem;
 }
 
 .h-3{
@@ -1246,6 +1254,10 @@ h1, h2, h3 {
 
 .w-10{
   width: 2.5rem;
+}
+
+.w-11{
+  width: 2.75rem;
 }
 
 .w-12{
@@ -2990,6 +3002,10 @@ h1, h2, h3 {
   font-weight: 500;
 }
 
+.font-semibold{
+  font-weight: 600;
+}
+
 .uppercase{
   text-transform: uppercase;
 }
@@ -3106,6 +3122,11 @@ h1, h2, h3 {
 .text-amber-800{
   --tw-text-opacity: 1;
   color: rgb(146 64 14 / var(--tw-text-opacity, 1));
+}
+
+.text-amber-900{
+  --tw-text-opacity: 1;
+  color: rgb(120 53 15 / var(--tw-text-opacity, 1));
 }
 
 .text-black{
@@ -3959,6 +3980,11 @@ h1, h2, h3 {
   color: rgb(239 68 68 / var(--tw-text-opacity, 1));
 }
 
+.hover\:text-red-600:hover{
+  --tw-text-opacity: 1;
+  color: rgb(220 38 38 / var(--tw-text-opacity, 1));
+}
+
 .hover\:text-red-800:hover{
   --tw-text-opacity: 1;
   color: rgb(153 27 27 / var(--tw-text-opacity, 1));
@@ -4311,6 +4337,10 @@ h1, h2, h3 {
     width: 5rem;
   }
 
+  .md\:w-28{
+    width: 7rem;
+  }
+
   .md\:w-48{
     width: 12rem;
   }
@@ -4385,6 +4415,10 @@ h1, h2, h3 {
 
   .md\:items-center{
     align-items: center;
+  }
+
+  .md\:gap-8{
+    gap: 2rem;
   }
 
   .md\:rounded-3xl{
