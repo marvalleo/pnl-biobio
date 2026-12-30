@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Actas de Asambleas - Forja Libertaria</title>
+    <link rel="stylesheet" href="/out.css">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800;900&family=Playfair+Display:wght@700&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+    <style>
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+
+        .serif {
+            font-family: 'Playfair Display', serif;
+        }
+    </style>
+</head>
+
+<body class="min-h-screen flex flex-col">
+
+    <pnl-navbar type="forja"></pnl-navbar>
+
+    <main class="max-w-5xl mx-auto px-6 py-12 flex-1 w-full">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+            <div>
+                <h1 class="serif text-4xl md:text-5xl text-[#0f172a] mb-2">Actas de Asambleas</h1>
+                <p class="text-gray-600 text-sm font-semibold">Documentos de uso interno, disponibles solo para militantes.</p>
+            </div>
+            <div id="year-filter-box" class="hidden">
+                <label for="year-filter" class="block text-xs font-bold text-gray-600 mb-2">Año</label>
+                <select id="year-filter"
+                    class="bg-white border border-gray-200 rounded-xl px-4 py-3 text-sm font-bold text-[#0f172a]"></select>
+            </div>
+        </div>
+
+        <div id="minutes-list" aria-live="polite" aria-busy="true">
+            <div class="animate-pulse space-y-4">
+                <div class="h-28 bg-gray-100 rounded-3xl"></div>
+                <div class="h-28 bg-gray-100 rounded-3xl"></div>
+            </div>
+        </div>
+    </main>
+
+    <template id="minute-template">
+        <li class="bg-white rounded-3xl border border-gray-100 shadow-sm p-6 flex flex-col md:flex-row md:items-center gap-4 md:gap-8">
+            <time class="text-sm font-black text-[#0f172a] whitespace-nowrap md:w-28 shrink-0"></time>
+            <div class="flex-1 min-w-0">
+                <h2 class="font-extrabold text-base text-[#0f172a] break-words"></h2>
+                <p class="text-sm text-gray-600 mt-1 break-words whitespace-pre-line"></p>
+            </div>
+            <button type="button"
+                class="shrink-0 inline-flex items-center justify-center gap-2 bg-[#0f172a] text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-[#182d56] transition-colors disabled:opacity-50">
+                <span class="material-symbols-outlined text-lg" aria-hidden="true">picture_as_pdf</span>
+                Ver PDF
+            </button>
+        </li>
+    </template>
+
+    <template id="message-template">
+        <div class="bg-white rounded-3xl border border-gray-100 p-12 text-center">
+            <p class="text-sm font-semibold text-gray-600"></p>
+            <button type="button"
+                class="hidden mt-6 bg-[#0f172a] text-white px-6 py-3 rounded-xl text-sm font-bold hover:bg-[#182d56] transition-colors">Reintentar</button>
+        </div>
+    </template>
+
+    <pnl-footer></pnl-footer>
+
+    <script src="/assets/vendor/supabase-js.js"></script>
+    <script type="module" src="supabase-config.js"></script>
+    <script type="module" src="/shared.js"></script>
+    <script type="module">
+        import { TABLE, formatMeetingDate, yearsOf, filterByYear, openMinute } from '/public/assets/js/modules/actas.js';
+
+        const list = document.getElementById('minutes-list');
+        const yearFilter = document.getElementById('year-filter');
+        let minutes = [];
+
+        function showMessage(text, onRetry) {
+            const node = document.getElementById('message-template').content.cloneNode(true);
+            node.querySelector('p').textContent = text;
+            if (onRetry) {
+                const button = node.querySelector('button');
+                button.classList.remove('hidden');
+                button.addEventListener('click', onRetry);
+            }
+            list.replaceChildren(node);
+            list.setAttribute('aria-busy', 'false');
+        }
+
+        function minuteRow(minute) {
+            const node = document.getElementById('minute-template').content.cloneNode(true);
+            const date = node.querySelector('time');
+            date.dateTime = minute.meeting_date;
+            date.textContent = formatMeetingDate(minute.meeting_date);
+            node.querySelector('h2').textContent = minute.title;
+            const description = node.querySelector('p');
+            if (minute.description) description.textContent = minute.description;
+            else description.remove();
+
+            const button = node.querySelector('button');
+            button.setAttribute('aria-label', `Ver PDF: ${minute.title}`);
+            button.addEventListener('click', async () => {
+                button.disabled = true;
+                try {
+                    await openMinute(window.supabaseClient, minute.file_path);
+                } catch (err) {
+                    console.error('Error al abrir el acta:', err);
+                    window.showToast('No se pudo abrir el acta. Intenta de nuevo.', 'error');
+                } finally {
+                    button.disabled = false;
+                }
+            });
+            return node;
+        }
+
+        function render() {
+            const ul = document.createElement('ul');
+            ul.className = 'space-y-4';
+            ul.append(...filterByYear(minutes, yearFilter.value).map(minuteRow));
+            list.replaceChildren(ul);
+            list.setAttribute('aria-busy', 'false');
+        }
+
+        function setupYearFilter() {
+            const years = yearsOf(minutes);
+            yearFilter.replaceChildren(new Option('Todos', ''), ...years.map((year) => new Option(year, year)));
+            document.getElementById('year-filter-box').classList.toggle('hidden', years.length < 2);
+        }
+
+        async function loadMinutes() {
+            const { data, error } = await window.supabaseClient
+                .from(TABLE)
+                .select('id, title, meeting_date, description, file_path')
+                .eq('is_published', true)
+                .order('meeting_date', { ascending: false })
+                .order('created_at', { ascending: false });
+
+            if (error) {
+                console.error('Error al cargar las actas:', error);
+                showMessage('No se pudieron cargar las actas.', loadMinutes);
+                return;
+            }
+
+            minutes = data;
+            setupYearFilter();
+            if (minutes.length > 0) {
+                render();
+                return;
+            }
+
+            // La base devuelve una lista vacía también a quien no tiene permiso: se distingue el motivo.
+            const { data: isActive } = await window.supabaseClient.rpc('is_active_member');
+            showMessage(isActive === false
+                ? 'Las actas están disponibles solo para militantes activos. Contacta a la directiva regional si crees que es un error.'
+                : 'Todavía no hay actas publicadas.');
+        }
+
+        async function init() {
+            for (let i = 0; !window.isSupabaseInit && i < 50; i++) await new Promise((r) => setTimeout(r, 100));
+            if (!window.isSupabaseInit) {
+                showMessage('No se pudo conectar con el portal.', () => window.location.reload());
+                return;
+            }
+
+            const { data: { user } } = await window.supabaseClient.auth.getUser();
+            if (!user) { window.location.href = 'forja-login.html'; return; }
+
+            const { data: profile } = await window.supabaseClient
+                .from('profiles').select('must_change_password').eq('auth_id', user.id).maybeSingle();
+            if (profile?.must_change_password) { window.location.href = 'forja-login.html?must_change=1'; return; }
+
+            yearFilter.addEventListener('change', render);
+            window.initNavbar();
+            await loadMinutes();
+        }
+
+        init().catch((err) => {
+            console.error('Error al iniciar la página de actas:', err);
+            showMessage('No se pudieron cargar las actas.', () => window.location.reload());
+        });
+    </script>
+    <script src="/assets/components/navbar.js"></script>
+    <script src="/assets/components/footer.js"></script>
+</body>
+
+</html>

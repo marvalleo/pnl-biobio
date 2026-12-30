@@ -115,7 +115,8 @@ class PnlNavbar extends HTMLElement {
             { id: 'academia', path: 'forja-academia.html', label: 'Academia' },
             { id: 'eventos', path: 'forja-eventos.html', label: 'Eventos' },
             { id: 'foros', path: 'forja-foros.html', label: 'Foros' },
-            { id: 'votaciones', path: 'forja-votaciones.html', label: 'Votaciones' }
+            { id: 'votaciones', path: 'forja-votaciones.html', label: 'Votaciones' },
+            { id: 'actas', path: 'forja-actas.html', label: 'Actas' }
         ];
 
         // Links para desktop
@@ -147,10 +148,13 @@ class PnlNavbar extends HTMLElement {
             <style>
                 #forja-desktop-links { display: none !important; }
                 #forja-hamburger-btn { display: flex !important; }
-                @media (min-width: 768px) {
-                    #forja-desktop-links { display: flex !important; }
+                @media (min-width: 1024px) {
+                    #forja-desktop-links { display: flex !important; gap: 24px !important; margin-right: 24px; }
                     #forja-hamburger-btn { display: none !important; }
                     #forja-mobile-menu { display: none !important; }
+                }
+                @media (min-width: 1280px) {
+                    #forja-desktop-links { gap: 40px !important; }
                 }
             </style>
              <nav class="bg-white sticky top-0 z-50" style="box-shadow: 0 4px 12px rgba(15,23,42,0.05);">
