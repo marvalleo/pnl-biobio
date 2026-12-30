@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Gestión de Actas - Admin PNL</title>
+    <link rel="stylesheet" href="/out.css">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800;900&family=Playfair+Display:wght@700&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
+    <style>
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+
+        .serif {
+            font-family: 'Playfair Display', serif;
+        }
+
+        dialog::backdrop {
+            background: rgba(15, 23, 42, 0.8);
+        }
+    </style>
+</head>
+
+<body class="min-h-screen flex flex-col">
+    <nav class="bg-[#0f172a] text-white py-4 px-6 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-4">
+                <a href="admin-dashboard.html" aria-label="Volver al panel"
+                    class="material-symbols-outlined hover:text-[#fba931]">arrow_back</a>
+                <span class="font-black text-sm text-[#fba931]">Gestión de Actas</span>
+            </div>
+            <div id="user-menu-container"></div>
+        </div>
+    </nav>
+
+    <main class="max-w-5xl mx-auto px-6 py-12 w-full">
+        <div class="flex flex-col md:flex-row justify-between md:items-end gap-6 mb-10">
+            <div>
+                <h1 class="serif text-4xl md:text-5xl mb-2">Actas de Asambleas</h1>
+                <p class="text-gray-600 text-sm font-semibold">Las actas publicadas las ven solo los militantes activos.</p>
+            </div>
+            <button type="button" id="new-minute"
+                class="bg-[#fba931] text-[#0f172a] px-6 py-4 rounded-2xl font-black text-sm hover:brightness-110 flex items-center justify-center gap-2 transition-all">
+                <span class="material-symbols-outlined text-lg" aria-hidden="true">add_circle</span> Nueva acta
+            </button>
+        </div>
+
+        <div id="minutes-list" aria-live="polite">
+            <div class="animate-pulse space-y-4">
+                <div class="h-28 bg-gray-100 rounded-3xl"></div>
+                <div class="h-28 bg-gray-100 rounded-3xl"></div>
+            </div>
+        </div>
+    </main>
+
+    <template id="minute-template">
+        <li class="bg-white rounded-3xl border border-gray-100 shadow-sm p-6 flex flex-col md:flex-row md:items-center gap-4 md:gap-8">
+            <div class="md:w-28 shrink-0">
+                <time class="block text-sm font-black whitespace-nowrap"></time>
+                <span data-status class="inline-block mt-2 text-xs font-bold px-3 py-1 rounded-full"></span>
+            </div>
+            <div class="flex-1 min-w-0">
+                <h2 class="font-extrabold text-base break-words"></h2>
+                <p class="text-sm text-gray-600 mt-1 break-words whitespace-pre-line"></p>
+            </div>
+            <div class="flex gap-2 shrink-0">
+                <button type="button" data-action="view" title="Ver PDF"
+                    class="w-11 h-11 rounded-full bg-gray-50 flex items-center justify-center text-gray-600 hover:text-[#0f172a] hover:bg-gray-100 transition-colors disabled:opacity-50">
+                    <span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span>
+                </button>
+                <button type="button" data-action="edit" title="Editar"
+                    class="w-11 h-11 rounded-full bg-gray-50 flex items-center justify-center text-gray-600 hover:text-[#0f172a] hover:bg-gray-100 transition-colors disabled:opacity-50">
+                    <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+                </button>
+                <button type="button" data-action="delete" title="Eliminar"
+                    class="w-11 h-11 rounded-full bg-gray-50 flex items-center justify-center text-gray-600 hover:text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50">
+                    <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                </button>
+            </div>
+        </li>
+    </template>
+
+    <dialog id="minute-dialog" aria-labelledby="dialog-title"
+        class="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl p-0 shadow-2xl text-[#0f172a]">
+        <form id="minute-form" novalidate class="p-6 md:p-10 space-y-6">
+            <h2 id="dialog-title" class="serif text-3xl"></h2>
+
+            <div>
+                <label for="title" class="block text-sm font-bold mb-2">Título</label>
+                <input type="text" id="title" maxlength="200" placeholder="Asamblea Regional Ordinaria"
+                    class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm font-semibold">
+            </div>
+            <div>
+                <label for="meeting-date" class="block text-sm font-bold mb-2">Fecha de la asamblea</label>
+                <input type="date" id="meeting-date"
+                    class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm font-semibold">
+            </div>
+            <div>
+                <label for="description" class="block text-sm font-bold mb-2">Descripción (opcional)</label>
+                <textarea id="description" maxlength="1000" rows="3" placeholder="Elección de directiva y presupuesto"
+                    class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-sm font-semibold"></textarea>
+            </div>
+            <div>
+                <label for="file" class="block text-sm font-bold mb-2">Archivo PDF</label>
+                <input type="file" id="file" accept="application/pdf,.pdf" aria-describedby="file-hint"
+                    class="w-full text-sm font-semibold">
+                <p id="file-hint" class="text-sm text-gray-600 mt-2"></p>
+            </div>
+
+            <p class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm font-semibold text-amber-900">
+                Antes de subir el PDF, tacha los RUT, domicilios y otros datos personales. Los militantes pueden
+                descargarlo y reenviarlo.
+            </p>
+
+            <label class="flex items-center gap-3 text-sm font-bold">
+                <input type="checkbox" id="is-published" class="w-5 h-5 accent-[#fba931]">
+                Publicar para los militantes (sin marcar queda en borrador)
+            </label>
+
+            <p id="form-error" role="alert" class="hidden text-sm font-bold text-red-600"></p>
+
+            <div class="flex gap-4">
+                <button type="button" id="cancel"
+                    class="flex-1 px-6 py-4 rounded-xl font-bold text-sm bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors disabled:opacity-50">Cancelar</button>
+                <button type="submit" id="save"
+                    class="flex-1 bg-[#0f172a] text-white px-6 py-4 rounded-xl font-bold text-sm hover:bg-[#182d56] transition-colors disabled:opacity-50">Guardar</button>
+            </div>
+        </form>
+    </dialog>
+
+    <script src="/assets/vendor/supabase-js.js"></script>
+    <script type="module" src="supabase-config.js"></script>
+    <script type="module" src="/shared.js"></script>
+    <script type="module">
+        import {
+            TABLE, formatMeetingDate, validatePdf, openMinute, createMinute, updateMinute, deleteMinute
+        } from '/public/assets/js/modules/actas.js';
+
+        const $ = (id) => document.getElementById(id);
+        const list = $('minutes-list');
+        const dialog = $('minute-dialog');
+        let editing = null;
+        let saving = false;
+
+        function showMessage(text) {
+            const p = document.createElement('p');
+            p.className = 'bg-white rounded-3xl border border-gray-100 p-12 text-center text-sm font-semibold text-gray-600';
+            p.textContent = text;
+            list.replaceChildren(p);
+        }
+
+        function minuteRow(minute) {
+            const node = $('minute-template').content.cloneNode(true);
+            const date = node.querySelector('time');
+            date.dateTime = minute.meeting_date;
+            date.textContent = formatMeetingDate(minute.meeting_date);
+            node.querySelector('h2').textContent = minute.title;
+            const description = node.querySelector('p');
+            if (minute.description) description.textContent = minute.description;
+            else description.remove();
+
+            const status = node.querySelector('[data-status]');
+            status.textContent = minute.is_published ? 'Publicada' : 'Borrador';
+            status.classList.add(...(minute.is_published ? ['bg-green-100', 'text-green-700'] : ['bg-gray-100', 'text-gray-600']));
+
+            const actions = { view: viewMinute, edit: openForm, delete: removeMinute };
+            node.querySelectorAll('[data-action]').forEach((button) => {
+                button.setAttribute('aria-label', `${button.title}: ${minute.title}`);
+                button.addEventListener('click', async () => {
+                    button.disabled = true;
+                    try {
+                        await actions[button.dataset.action](minute);
+                    } finally {
+                        button.disabled = false;
+                    }
+                });
+            });
+            return node;
+        }
+
+        async function loadMinutes() {
+            const { data, error } = await window.supabaseClient
+                .from(TABLE)
+                .select('*')
+                .order('meeting_date', { ascending: false })
+                .order('created_at', { ascending: false });
+
+            if (error) {
+                console.error('Error al cargar las actas:', error);
+                showMessage('No se pudieron cargar las actas. Recarga la página para reintentar.');
+                return;
+            }
+            if (data.length === 0) {
+                showMessage('Todavía no hay actas. Usa "Nueva acta" para subir la primera.');
+                return;
+            }
+            const ul = document.createElement('ul');
+            ul.className = 'space-y-4';
+            ul.append(...data.map(minuteRow));
+            list.replaceChildren(ul);
+        }
+
+        async function viewMinute(minute) {
+            try {
+                await openMinute(window.supabaseClient, minute.file_path);
+            } catch (err) {
+                console.error('Error al abrir el acta:', err);
+                window.showToast('No se pudo abrir el acta. Intenta de nuevo.', 'error');
+            }
+        }
+
+        async function removeMinute(minute) {
+            if (!confirm(`¿Eliminar el acta "${minute.title}" y su PDF? Esta acción no se puede deshacer.`)) return;
+            try {
+                const { fileRemoved } = await deleteMinute(window.supabaseClient, minute);
+                if (fileRemoved) window.showToast('Acta eliminada', 'success');
+                else window.showToast('Acta eliminada, pero el PDF quedó en el almacenamiento privado', 'warning');
+            } catch (err) {
+                console.error('Error al eliminar el acta:', err);
+                window.showToast('No se pudo eliminar el acta.', 'error');
+            }
+            await loadMinutes();
+        }
+
+        function showFormError(text) {
+            $('form-error').textContent = text;
+            $('form-error').classList.toggle('hidden', !text);
+        }
+
+        function openForm(minute = null) {
+            editing = minute;
+            $('minute-form').reset();
+            showFormError('');
+            $('dialog-title').textContent = minute ? 'Editar acta' : 'Nueva acta';
+            $('title').value = minute?.title ?? '';
+            $('meeting-date').value = minute?.meeting_date ?? '';
+            $('description').value = minute?.description ?? '';
+            $('is-published').checked = minute?.is_published ?? true;
+            $('file-hint').textContent = minute
+                ? 'Déjalo vacío para conservar el PDF actual. Solo PDF, máximo 20 MB.'
+                : 'Solo PDF, máximo 20 MB.';
+            dialog.showModal();
+        }
+
+        function setSaving(value) {
+            saving = value;
+            $('save').disabled = value;
+            $('cancel').disabled = value;
+            $('save').textContent = value ? 'Guardando...' : 'Guardar';
+        }
+
+        async function submitForm(event) {
+            event.preventDefault();
+            if (saving) return;
+            showFormError('');
+
+            const fields = {
+                title: $('title').value.trim(),
+                meeting_date: $('meeting-date').value,
+                description: $('description').value.trim() || null,
+                is_published: $('is-published').checked
+            };
+            const file = $('file').files[0] ?? null;
+            if (!fields.title) { showFormError('Escribe el título del acta.'); return; }
+            if (!fields.meeting_date) { showFormError('Indica la fecha de la asamblea.'); return; }
+
+            setSaving(true);
+            try {
+                const fileError = file || !editing ? await validatePdf(file) : null;
+                if (fileError) { showFormError(fileError); return; }
+
+                let oldFileRemoved = true;
+                if (editing) ({ oldFileRemoved } = await updateMinute(window.supabaseClient, editing, fields, file));
+                else await createMinute(window.supabaseClient, fields, file);
+
+                dialog.close();
+                if (oldFileRemoved) window.showToast('Acta guardada', 'success');
+                else window.showToast('Acta guardada, pero el PDF anterior quedó en el almacenamiento privado', 'warning');
+                await loadMinutes();
+            } catch (err) {
+                console.error('Error al guardar el acta:', err);
+                showFormError('No se pudo guardar el acta. Revisa tu conexión e intenta de nuevo.');
+            } finally {
+                setSaving(false);
+            }
+        }
+
+        async function init() {
+            const { ok, user } = await window.verifyAdminAccess(['super_admin']);
+            if (!ok) {
+                window.location.href = user ? 'admin-dashboard.html' : 'forja-login.html';
+                return;
+            }
+            $('new-minute').addEventListener('click', () => openForm());
+            $('cancel').addEventListener('click', () => dialog.close());
+            $('minute-form').addEventListener('submit', submitForm);
+            // Escape no debe cerrar el formulario a mitad de una subida.
+            dialog.addEventListener('cancel', (event) => { if (saving) event.preventDefault(); });
+            window.initNavbar();
+            await loadMinutes();
+        }
+
+        init().catch((err) => {
+            console.error('Error al iniciar la gestión de actas:', err);
+            showMessage('No se pudieron cargar las actas. Recarga la página para reintentar.');
+        });
+    </script>
+</body>
+
+</html>
