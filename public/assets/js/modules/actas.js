@@ -8,6 +8,18 @@ export const TABLE = 'assembly_minutes';
 export const MAX_BYTES = 20 * 1024 * 1024;
 export const SIGNED_URL_SECONDS = 60;
 
+const GONE_MESSAGE = 'El acta ya no existe o no tienes permiso.';
+
+/** Error cuyo mensaje se puede mostrar tal cual a la persona usuaria. */
+export class MinuteError extends Error {}
+
+/** No se sabe si el acta quedó guardada. */
+export class UnconfirmedSaveError extends MinuteError {
+    constructor() {
+        super('No pudimos confirmar si el acta se guardó. Cierra este formulario y revisa la lista antes de reintentar.');
+    }
+}
+
 const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
 /** '2026-11-15' -> '15 nov 2026'. No usa Date: en Chile correría la fecha un día. */
@@ -66,49 +78,54 @@ async function removeFile(client, path) {
     return !error && data.length > 0;
 }
 
+/** La base respondió con un rechazo. Sin código, la respuesta se perdió y no se sabe si guardó. */
+const wasRejected = (error) => error instanceof MinuteError || Boolean(error.code);
+
 /**
- * Tras un error al guardar la fila, comprueba si igual quedó guardada (respuesta perdida).
- * Solo borra el archivo nuevo si consta que ningún acta lo usa.
- * @returns {Promise<boolean>} true si la fila quedó guardada.
+ * Resuelve un error al guardar la fila que apunta al archivo recién subido. Vuelve sin
+ * lanzar solo si consta que la fila quedó guardada. Borra el archivo solo si consta que no:
+ * ante la duda lo conserva, para no dejar un acta sin PDF.
  */
-async function wasSavedOrCleanUp(client, path) {
-    const { data, error } = await client.from(TABLE).select('id').eq('file_path', path);
-    if (error) return false;
-    if (data.length > 0) return true;
-    await removeFile(client, path);
-    return false;
+async function settleFailedSave(client, path, error) {
+    if (wasRejected(error)) {
+        await removeFile(client, path);
+        throw error;
+    }
+    const { data } = await client.from(TABLE).select('id').eq('file_path', path);
+    if (!data?.length) throw new UnconfirmedSaveError();
 }
 
 export async function createMinute(client, fields, file) {
     const path = await uploadPdf(client, file);
     const { error } = await client.from(TABLE).insert({ ...fields, file_path: path });
-    if (error && !(await wasSavedOrCleanUp(client, path))) throw error;
+    if (error) await settleFailedSave(client, path, error);
 }
 
 async function updateRow(client, id, fields) {
     const payload = { ...fields, updated_at: new Date().toISOString() };
     const { data, error } = await client.from(TABLE).update(payload).eq('id', id).select('id');
     // La RLS no devuelve error cuando descarta la fila: hay que contar.
-    return error || (data.length === 0 ? new Error('El acta ya no existe o no tienes permiso.') : null);
+    return error || (data.length === 0 ? new MinuteError(GONE_MESSAGE) : null);
 }
 
 /** @returns {Promise<{oldFileRemoved: boolean}>} false si el PDF reemplazado quedó en el almacenamiento. */
 export async function updateMinute(client, minute, fields, file) {
     if (!file) {
         const error = await updateRow(client, minute.id, fields);
-        if (error) throw error;
+        if (error) throw wasRejected(error) ? error : new UnconfirmedSaveError();
         return { oldFileRemoved: true };
     }
     const path = await uploadPdf(client, file);
     const error = await updateRow(client, minute.id, { ...fields, file_path: path });
-    if (error && !(await wasSavedOrCleanUp(client, path))) throw error;
+    if (error) await settleFailedSave(client, path, error);
     return { oldFileRemoved: await removeFile(client, minute.file_path) };
 }
 
 /** @returns {Promise<{fileRemoved: boolean}>} false si el PDF quedó en el almacenamiento, sin acceso para militantes. */
 export async function deleteMinute(client, minute) {
-    const { data, error } = await client.from(TABLE).delete().eq('id', minute.id).select('id');
+    const { data, error } = await client.from(TABLE).delete().eq('id', minute.id).select('id, file_path');
     if (error) throw error;
-    if (data.length === 0) throw new Error('El acta ya no existe o no tienes permiso.');
-    return { fileRemoved: await removeFile(client, minute.file_path) };
+    if (data.length === 0) throw new MinuteError(GONE_MESSAGE);
+    // La ruta sale de la fila borrada: la lista en pantalla puede estar desactualizada.
+    return { fileRemoved: await removeFile(client, data[0].file_path) };
 }

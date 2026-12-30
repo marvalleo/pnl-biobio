@@ -2,27 +2,33 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
     MAX_BYTES, SIGNED_URL_SECONDS, formatMeetingDate, yearsOf, filterByYear, validatePdf,
-    openMinute, createMinute, updateMinute, deleteMinute
+    openMinute, createMinute, updateMinute, deleteMinute, MinuteError, UnconfirmedSaveError
 } from '../public/assets/js/modules/actas.js';
 
 const pdf = (body = '%PDF-1.7 contenido') => new Blob([body]);
 const FIELDS = { title: 'Asamblea', meeting_date: '2026-11-15', description: null, is_published: true };
 
-/** Cliente Supabase en memoria. `fail` nombra las operaciones que deben fallar. */
+// Con `code` respondió la base; sin él, la respuesta se perdió y el resultado es incierto.
+const REJECTED = { message: 'denegado', code: '42501' };
+const LOST = { message: 'TypeError: Failed to fetch', code: '' };
+
+/**
+ * Cliente Supabase en memoria. `fail` indica qué operaciones fallan:
+ * 'rejected' (la base rechaza), 'lost' (no llegó) o 'lost-after' (se guardó, sin respuesta).
+ */
 function fakeClient({ rows = [], files = [], fail = {} } = {}) {
     const state = { rows: [...rows], files: new Set(files), signed: [], uploads: [] };
     const from = () => {
         let op = 'select', payload, filter = () => true;
         const run = () => {
             const matched = state.rows.filter(filter);
-            if (op === 'insert') {
-                if (fail.insert !== 'before') state.rows.push({ id: 'new', ...payload });
-                if (fail.insert) return { data: null, error: { message: 'red' } };
-                return { data: [state.rows.at(-1)], error: null };
-            }
-            if (fail[op]) return { data: null, error: { message: 'red' } };
+            const mode = fail[op];
+            if (mode === 'rejected') return { data: null, error: REJECTED };
+            if (mode === 'lost') return { data: null, error: LOST };
+            if (op === 'insert') state.rows.push({ id: 'new', ...payload });
             if (op === 'update') matched.forEach(r => Object.assign(r, payload));
             if (op === 'delete') state.rows = state.rows.filter(r => !filter(r));
+            if (mode === 'lost-after') return { data: null, error: LOST };
             return { data: matched, error: null };
         };
         const query = {
@@ -100,23 +106,26 @@ test('createMinute: si falla la subida no crea la fila', async () => {
     assert.equal(client.state.rows.length, 0);
 });
 
-test('createMinute: si falla la fila borra el archivo subido', async () => {
-    const client = fakeClient({ fail: { insert: 'before' } });
-    await assert.rejects(createMinute(client, FIELDS, pdf()));
+test('createMinute: si la base rechaza la fila borra el archivo subido', async () => {
+    const client = fakeClient({ fail: { insert: 'rejected' } });
+    await assert.rejects(createMinute(client, FIELDS, pdf()), err => !(err instanceof UnconfirmedSaveError));
     assert.equal(client.state.files.size, 0);
 });
 
-test('createMinute: si se pierde la respuesta pero la fila existe, conserva el archivo', async () => {
-    const client = fakeClient({ fail: { insert: 'after' } });
+test('createMinute: si se pierde la respuesta pero la fila existe, termina bien', async () => {
+    const client = fakeClient({ fail: { insert: 'lost-after' } });
     await createMinute(client, FIELDS, pdf());
     assert.equal(client.state.rows.length, 1);
     assert.ok(everyRowHasFile(client.state));
 });
 
-test('createMinute: si no puede confirmar la fila, conserva el archivo', async () => {
-    const client = fakeClient({ fail: { insert: 'after', select: true } });
-    await assert.rejects(createMinute(client, FIELDS, pdf()));
-    assert.ok(everyRowHasFile(client.state));
+test('createMinute: sin respuesta ni confirmacion conserva el archivo', async () => {
+    for (const fail of [{ insert: 'lost' }, { insert: 'lost-after', select: 'lost' }]) {
+        const client = fakeClient({ fail });
+        await assert.rejects(createMinute(client, FIELDS, pdf()), UnconfirmedSaveError);
+        assert.equal(client.state.files.size, 1);
+        assert.ok(everyRowHasFile(client.state));
+    }
 });
 
 test('updateMinute sin PDF nuevo conserva el archivo', async () => {
@@ -134,17 +143,46 @@ test('updateMinute reemplaza el PDF y borra el anterior', async () => {
     assert.ok(everyRowHasFile(client.state));
 });
 
-test('updateMinute: si falla la fila queda el PDF anterior y se limpia el nuevo', async () => {
-    const client = fakeClient({ rows: [oldMinute()], files: ['old.pdf'], fail: { update: true } });
-    await assert.rejects(updateMinute(client, oldMinute(), FIELDS, pdf()));
+test('updateMinute: si la base rechaza queda el PDF anterior y se limpia el nuevo', async () => {
+    const client = fakeClient({ rows: [oldMinute()], files: ['old.pdf'], fail: { update: 'rejected' } });
+    await assert.rejects(updateMinute(client, oldMinute(), FIELDS, pdf()), err => !(err instanceof UnconfirmedSaveError));
     assert.deepEqual([...client.state.files], ['old.pdf']);
 });
 
-test('updateMinute y deleteMinute fallan si no afectan ninguna fila', async () => {
-    const client = fakeClient({ files: ['old.pdf'] });
-    await assert.rejects(updateMinute(client, oldMinute(), FIELDS, pdf()));
-    await assert.rejects(deleteMinute(client, oldMinute()));
+test('updateMinute guardado con respuesta perdida conserva el archivo nuevo', async () => {
+    const client = fakeClient({ rows: [oldMinute()], files: ['old.pdf'], fail: { update: 'lost-after' } });
+    assert.deepEqual(await updateMinute(client, oldMinute(), FIELDS, pdf()), { oldFileRemoved: true });
+    assert.notEqual(client.state.rows[0].file_path, 'old.pdf');
+    assert.ok(everyRowHasFile(client.state));
+});
+
+test('updateMinute: si falla y la confirmacion tambien falla, conserva ambos archivos', async () => {
+    for (const update of ['lost', 'lost-after']) {
+        const client = fakeClient({ rows: [oldMinute()], files: ['old.pdf'], fail: { update, select: 'lost' } });
+        await assert.rejects(updateMinute(client, oldMinute(), FIELDS, pdf()), UnconfirmedSaveError);
+        assert.equal(client.state.files.size, 2);
+        assert.ok(everyRowHasFile(client.state));
+    }
+});
+
+test('updateMinute sin PDF nuevo y sin respuesta avisa que no esta confirmado', async () => {
+    const client = fakeClient({ rows: [oldMinute()], files: ['old.pdf'], fail: { update: 'lost' } });
+    await assert.rejects(updateMinute(client, oldMinute(), FIELDS, null), UnconfirmedSaveError);
     assert.deepEqual([...client.state.files], ['old.pdf']);
+});
+
+test('updateMinute y deleteMinute fallan con mensaje propio si no afectan ninguna fila', async () => {
+    const client = fakeClient({ files: ['old.pdf'] });
+    const gone = err => err instanceof MinuteError && err.message === 'El acta ya no existe o no tienes permiso.';
+    await assert.rejects(updateMinute(client, oldMinute(), FIELDS, pdf()), gone);
+    await assert.rejects(deleteMinute(client, oldMinute()), gone);
+    assert.deepEqual([...client.state.files], ['old.pdf']);
+});
+
+test('deleteMinute borra el archivo que tenia la fila, no el de la lista desactualizada', async () => {
+    const client = fakeClient({ rows: [{ ...oldMinute(), file_path: 'actual.pdf' }], files: ['actual.pdf'] });
+    assert.deepEqual(await deleteMinute(client, oldMinute()), { fileRemoved: true });
+    assert.equal(client.state.files.size, 0);
 });
 
 test('deleteMinute borra fila y archivo', async () => {
@@ -154,7 +192,7 @@ test('deleteMinute borra fila y archivo', async () => {
 });
 
 test('deleteMinute: si falla la fila no toca el archivo; si falla el archivo lo informa', async () => {
-    const a = fakeClient({ rows: [oldMinute()], files: ['old.pdf'], fail: { delete: true } });
+    const a = fakeClient({ rows: [oldMinute()], files: ['old.pdf'], fail: { delete: 'rejected' } });
     await assert.rejects(deleteMinute(a, oldMinute()));
     assert.ok(everyRowHasFile(a.state) && a.state.rows.length === 1);
     const b = fakeClient({ rows: [oldMinute()], files: ['old.pdf'], fail: { remove: true } });

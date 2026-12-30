@@ -141,7 +141,8 @@
     <script type="module" src="/shared.js"></script>
     <script type="module">
         import {
-            TABLE, formatMeetingDate, validatePdf, openMinute, createMinute, updateMinute, deleteMinute
+            TABLE, formatMeetingDate, validatePdf, openMinute, createMinute, updateMinute, deleteMinute,
+            MinuteError, UnconfirmedSaveError
         } from '/public/assets/js/modules/actas.js';
 
         const $ = (id) => document.getElementById(id);
@@ -225,7 +226,7 @@
                 else window.showToast('Acta eliminada, pero el PDF quedó en el almacenamiento privado', 'warning');
             } catch (err) {
                 console.error('Error al eliminar el acta:', err);
-                window.showToast('No se pudo eliminar el acta.', 'error');
+                window.showToast(err instanceof MinuteError ? err.message : 'No se pudo eliminar el acta.', 'error');
             }
             await loadMinutes();
         }
@@ -281,13 +282,17 @@
                 if (editing) ({ oldFileRemoved } = await updateMinute(window.supabaseClient, editing, fields, file));
                 else await createMinute(window.supabaseClient, fields, file);
 
+                setSaving(false);
                 dialog.close();
                 if (oldFileRemoved) window.showToast('Acta guardada', 'success');
                 else window.showToast('Acta guardada, pero el PDF anterior quedó en el almacenamiento privado', 'warning');
                 await loadMinutes();
             } catch (err) {
                 console.error('Error al guardar el acta:', err);
-                showFormError('No se pudo guardar el acta. Revisa tu conexión e intenta de nuevo.');
+                showFormError(err instanceof MinuteError
+                    ? err.message
+                    : 'No se pudo guardar el acta. Revisa tu conexión e intenta de nuevo.');
+                if (err instanceof UnconfirmedSaveError) await loadMinutes();
             } finally {
                 setSaving(false);
             }
@@ -302,8 +307,12 @@
             $('new-minute').addEventListener('click', () => openForm());
             $('cancel').addEventListener('click', () => dialog.close());
             $('minute-form').addEventListener('submit', submitForm);
-            // Escape no debe cerrar el formulario a mitad de una subida.
+            // Escape no debe cerrar el formulario a mitad de una subida. Con `cancel` no basta:
+            // Chrome lo ignora si se pulsa Escape dos veces seguidas.
+            document.addEventListener('keydown', (event) => { if (saving && event.key === 'Escape') event.preventDefault(); });
             dialog.addEventListener('cancel', (event) => { if (saving) event.preventDefault(); });
+            // Si el navegador igual lo cierra (gesto "atrás" en móvil), se reabre hasta terminar.
+            dialog.addEventListener('close', () => { if (saving) dialog.showModal(); });
             window.initNavbar();
             await loadMinutes();
         }

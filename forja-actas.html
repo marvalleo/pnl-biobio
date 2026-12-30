@@ -159,7 +159,12 @@
             }
 
             // La base devuelve una lista vacía también a quien no tiene permiso: se distingue el motivo.
-            const { data: isActive } = await window.supabaseClient.rpc('is_active_member');
+            const { data: isActive, error: activeError } = await window.supabaseClient.rpc('is_active_member');
+            if (activeError) {
+                console.error('Error al consultar el estado de militancia:', activeError);
+                showMessage('No se pudieron cargar las actas.', loadMinutes);
+                return;
+            }
             showMessage(isActive === false
                 ? 'Las actas están disponibles solo para militantes activos. Contacta a la directiva regional si crees que es un error.'
                 : 'Todavía no hay actas publicadas.');
